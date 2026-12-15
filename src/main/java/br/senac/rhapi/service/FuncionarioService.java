@@ -1,52 +1,83 @@
 package br.senac.rhapi.service;
-import br.senac.rhapi.dao.FuncionarioDAO;
+
 import br.senac.rhapi.exception.RecursoNaoEncontradoException;
 import br.senac.rhapi.exception.RegraNegocioException;
 import br.senac.rhapi.model.Funcionario;
+import br.senac.rhapi.repository.CargoRepository;
+import br.senac.rhapi.repository.DepartamentoRepository;
+import br.senac.rhapi.repository.FuncionarioRepository;
 import org.springframework.stereotype.Service;
-import java.sql.SQLException;
+
 import java.util.List;
+
 @Service
 public class FuncionarioService {
-    private final FuncionarioDAO dao;
-    // o Spring entrega o DAO pronto aqui (injeção de dependência)
-    public FuncionarioService(FuncionarioDAO dao) {
-        this.dao = dao;
+
+    private final FuncionarioRepository repository;
+    private final DepartamentoRepository departamentoRepository;
+    private final CargoRepository cargoRepository;
+
+    public FuncionarioService(FuncionarioRepository repository,
+                              DepartamentoRepository departamentoRepository,
+                              CargoRepository cargoRepository) {
+        this.repository = repository;
+        this.departamentoRepository = departamentoRepository;
+        this.cargoRepository = cargoRepository;
     }
-    public List<Funcionario> listar() throws SQLException {return dao.listar();
+
+    public List<Funcionario> listar() {
+        return repository.findAll();
     }
-    public Funcionario buscarPorId(int id) throws SQLException {
-        Funcionario f = dao.buscarPorId(id);
-        if (f == null) {
-            throw new RecursoNaoEncontradoException("Funcionário " + id + " não encontrado");
-        }
-        return f;
+
+    public List<Funcionario> listarPorDepartamento(String nome) {
+        return repository.findByDepartamentoNome(nome);
     }
-    public void cadastrar(Funcionario f) throws SQLException {
+
+    public Funcionario buscarPorId(int id) {
+        return repository.findById(id)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Funcionário " + id + " não encontrado"));
+    }
+
+    public Funcionario cadastrar(Funcionario f) {
         validar(f);
-        if (f.getCpf() == null || !f.getCpf().matches("\\d{11}")) {
-            throw new RegraNegocioException("CPF deve ter 11 dígitos numéricos");
+        if (repository.existsByCpf(f.getCpf())) {
+            throw new RegraNegocioException("CPF já cadastrado");
         }
-        dao.inserir(f);
+        return repository.save(f);          // id null → INSERT
     }
-    public void atualizar(int id, Funcionario f) throws SQLException {
+
+    public Funcionario atualizar(int id, Funcionario dados) {
+        Funcionario f = buscarPorId(id);    // 404 se não existir
+        f.setNome(dados.getNome());
+        f.setEmail(dados.getEmail());
+        f.setDepartamento(dados.getDepartamento());
+        f.setCargo(dados.getCargo());
         validar(f);
-        f.setId(id); // o id vem da URL, não do JSON
-        if (!dao.atualizar(f)) {
+        return repository.save(f);          // id preenchido → UPDATE
+    }
+
+    public void deletar(int id) {
+        if (!repository.existsById(id)) {
             throw new RecursoNaoEncontradoException("Funcionário " + id + " não encontrado");
         }
+        repository.deleteById(id);
     }
-    public void deletar(int id) throws SQLException {
-        if (!dao.deletar(id)) {
-            throw new RecursoNaoEncontradoException("Funcionário " + id + " não encontrado");
-        }
-    }
+
     private void validar(Funcionario f) {
         if (f.getNome() == null || f.getNome().isBlank()) {
             throw new RegraNegocioException("Nome é obrigatório");
         }
-        if (f.getDepartamentoId() <= 0 || f.getCargoId() <= 0) {
-            throw new RegraNegocioException("Informe departamentoId e cargoId");
+        if (f.getCpf() == null || !f.getCpf().matches("\\d{11}")) {
+            throw new RegraNegocioException("CPF deve ter 11 dígitos numéricos");
         }
+        if (f.getDepartamento() == null || f.getDepartamento().getId() == null
+                || f.getCargo() == null || f.getCargo().getId() == null) {
+            throw new RegraNegocioException("Informe o id do departamento e do cargo");
+        }
+        // troca o objeto que veio só com id pelo registro completo do banco
+        f.setDepartamento(departamentoRepository.findById(f.getDepartamento().getId())
+                .orElseThrow(() -> new RegraNegocioException("Departamento inexistente")));
+        f.setCargo(cargoRepository.findById(f.getCargo().getId())
+                .orElseThrow(() -> new RegraNegocioException("Cargo inexistente")));
     }
 }
