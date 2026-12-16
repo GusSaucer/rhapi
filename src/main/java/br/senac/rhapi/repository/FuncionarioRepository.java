@@ -9,5 +9,7 @@ public interface FuncionarioRepository extends JpaRepository<Funcionario, Intege
 
     List<Funcionario> findByDepartamentoNome(String nome);
 
+    List<Funcionario> findByCargoTitulo(String nome);
+
     boolean existsByCpf(String cpf);
 }
